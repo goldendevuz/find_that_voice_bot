@@ -25,7 +25,7 @@ async def inline_query_handler(query: InlineQuery, db_user: BotUser):
         if text:
             qs = qs.filter(description__icontains=text)
         # Order by usage count, limit to 50
-        return list(qs.order_by('-usage_count', '-created_at')[:50])
+        return list(qs.order_by('-usage_count', '-created')[:50])
         
     # Check cache first
     cache_key_str = cache_key(db_user.telegram_id, text)

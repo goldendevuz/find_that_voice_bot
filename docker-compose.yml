@@ -1,11 +1,8 @@
 services:
   db:
     image: postgres:18-alpine
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: find_that_voice
-      PGDATA: /var/lib/postgresql/data/pgdata
+    env_file:
+      - .env
     volumes:
       - postgres18_data:/var/lib/postgresql/data
     ports:
@@ -29,7 +26,7 @@ services:
     env_file:
       - .env
     environment:
-      - DATABASE_URL=postgres://postgres:postgres@db:5432/find_that_voice
+      - DATABASE_URL=${DATABASE_URL}
     depends_on:
       - db
     ports:

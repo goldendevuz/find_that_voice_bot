@@ -6,7 +6,8 @@ from asgiref.sync import sync_to_async
 from django.db import IntegrityError
 from django.utils.translation import gettext
 from django.core.cache import cache
-from bot.handlers.inline import cache_key
+from bot.utils.cache import invalidate_inline_cache
+from voices.models import BotUser, Voice
 
 router = Router()
 
@@ -68,7 +69,7 @@ async def handle_description(message: types.Message, state: FSMContext, db_user:
     except Exception as e:
         await message.reply(gettext("❌ Failed to save voice. Please try again."))
     finally:
-        await cache.delete(cache_key(db_user.telegram_id, ""))
+        await invalidate_inline_cache()
         await state.clear()
 
 @router.message(SaveVoiceStates.waiting_for_description, ~F.text)

@@ -108,13 +108,14 @@ class Voice(UUIDBase, TimestampBase):
         db_index=True,
     )
 
-    created_at = models.DateTimeField(
+    created = models.DateTimeField(
         auto_now_add=True,
     )
 
     usage_count = models.PositiveIntegerField(
         default=0,
     )
+    is_active = models.BooleanField(default=True)
 
     class Meta(TimestampBase.Meta):
         db_table = "voices_voice"
@@ -129,7 +130,7 @@ class Voice(UUIDBase, TimestampBase):
         indexes = [
             models.Index(fields=["file_unique_id"]),
             models.Index(fields=["usage_count"]),
-            models.Index(fields=["created_at"]),
+            models.Index(fields=["created"]),
         ]
 
     def __str__(self):
