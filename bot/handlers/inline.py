@@ -19,9 +19,7 @@ async def inline_query_handler(query: InlineQuery, db_user: BotUser):
     
     @sync_to_async
     def search_voices():
-        qs = Voice.objects.filter(is_active=True).filter(
-            Q(is_public=True) | Q(owner=db_user)
-        )
+        qs = Voice.objects.filter(is_active=True, owner=db_user)
         if text:
             qs = qs.filter(description__icontains=text)
         # Order by usage count, limit to 50
