@@ -10,7 +10,7 @@ django.setup()
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
 
-from bot.handlers import save_voice, inline, lang
+from bot.handlers import save_voice, inline, lang, editor
 from bot.middlewares.db_user import DbUserMiddleware
 
 async def main():
@@ -34,6 +34,7 @@ async def main():
     dp.include_router(save_voice.router)
     dp.include_router(inline.router)
     dp.include_router(lang.router)
+    dp.include_router(editor.router)
 
     logging.info("Starting bot...")
     await dp.start_polling(bot)

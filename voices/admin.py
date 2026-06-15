@@ -15,7 +15,7 @@ class BotUserAdmin(BaseAdmin):
 
 @admin.register(Voice)
 class VoiceAdmin(BaseAdmin):
-    list_display = ('id', 'owner', 'description', 'usage_count', 'created')
+    list_display = ('id', 'owner', 'description', 'usage_count', 'created', 'is_active', 'is_archived', 'is_public')
     search_fields = ('description', 'owner__username', 'owner__telegram_id')
-    list_filter = ('created',)
+    list_filter = ('created', 'is_active', 'is_archived', 'is_public')
     readonly_fields = ('file_id', 'file_unique_id')

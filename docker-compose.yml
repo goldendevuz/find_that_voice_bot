@@ -44,7 +44,10 @@ services:
   redisinsight:
     image: redislabs/redisinsight:latest
     ports:
-      - "8001:8001"
+      - "8001:5540"
+    environment:
+      - RI_APP_HOST=0.0.0.0
+      - RIHOST=0.0.0.0
     depends_on:
       - redis
 volumes:

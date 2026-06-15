@@ -216,3 +216,17 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# PyPI configuration file
+.pypirc
+
+#other
+playground/
+staticfiles/
+media/
+
+# Ignore migration files, but not __init__.py
+**/migrations/*
+!**/migrations/__init__.py
+backups/
+history.txt

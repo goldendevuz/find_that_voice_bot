@@ -115,7 +115,9 @@ class Voice(UUIDBase, TimestampBase):
     usage_count = models.PositiveIntegerField(
         default=0,
     )
+    is_public = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
+    is_archived = models.BooleanField(default=False)
 
     class Meta(TimestampBase.Meta):
         db_table = "voices_voice"

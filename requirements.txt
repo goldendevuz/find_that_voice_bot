@@ -6,3 +6,4 @@ python-dotenv==1.0.1
 django-rosetta==0.10.0
 django-redis>=5.4
 redis>=5.0
+django-jazzmin==3.0.4
