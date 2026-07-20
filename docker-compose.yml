@@ -22,7 +22,7 @@ services:
 
   admin:
     build: .
-    command: sh -c "sleep 5 && python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
+    command: sh -c "sleep 5 && python manage.py migrate && python manage.py runserver 0.0.0.0:8003"
     env_file:
       - .env
     environment:
@@ -30,7 +30,7 @@ services:
     depends_on:
       - db
     ports:
-      - "8000:8000"
+      - "8003:8003"
     volumes:
       - .:/app
   redis:

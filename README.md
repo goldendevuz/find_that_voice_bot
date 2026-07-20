@@ -25,7 +25,7 @@ docker-compose up -d --build
 This will start three containers:
 - `db`: PostgreSQL database
 - `bot`: The Aiogram bot process
-- `admin`: The Django admin web interface (running on port `8000`)
+- `admin`: The Django admin web interface (running on port `8003`)
 
 ### 3. Access Admin Panel
 First, create a superuser for the Django admin:
@@ -33,7 +33,7 @@ First, create a superuser for the Django admin:
 docker-compose exec admin python manage.py createsuperuser
 ```
 
-Then navigate to `http://localhost:8000/admin` in your browser.
+Then navigate to `http://localhost:8003/admin` in your browser.
 
 ## Inline Mode Setup
 To enable inline mode, you must talk to [@BotFather](https://t.me/BotFather):
