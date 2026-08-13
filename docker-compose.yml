@@ -10,7 +10,7 @@ services:
     volumes:
       - postgres16_data:/var/lib/postgresql/data
     ports:
-      - "5433:5432"
+      - "5434:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
@@ -30,6 +30,24 @@ services:
       timeout: 5s
       retries: 5
 
+  # One-shot service: regenerates and applies migrations on every `up`,
+  # so schema changes never need a manual makemigrations/migrate.
+  migrations:
+    build: .
+    command: ["true"]
+    entrypoint: ["/app/entrypoint.sh"]
+    env_file:
+      - .env
+    environment:
+      - DATABASE_URL=postgres://postgres:postgres@db:5432/find_that_voice
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - .:/app
+    restart: "no"
+
   bot:
     build: .
     command: python -m bot
@@ -43,13 +61,15 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      migrations:
+        condition: service_completed_successfully
     volumes:
       - .:/app
     restart: unless-stopped
 
   admin:
     build: .
-    command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8003"
+    command: python manage.py runserver 0.0.0.0:8003
     env_file:
       - .env
     environment:
@@ -60,6 +80,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      migrations:
+        condition: service_completed_successfully
     ports:
       - "8003:8003"
     volumes:

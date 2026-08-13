@@ -14,6 +14,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
+RUN chmod +x /app/entrypoint.sh
+
 RUN python manage.py compilemessages --locale=uz --locale=ru 2>/dev/null || true
 
 # We don't define CMD here because docker-compose will run 
