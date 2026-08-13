@@ -58,7 +58,10 @@ WSGI_APPLICATION = 'core.wsgi.application'
 DATABASES = {
     'default': dj_database_url.config(
         default=os.getenv("DATABASE_URL", "sqlite:///db.sqlite3"),
-        conn_max_age=600
+        conn_max_age=600,
+        # Persistent connections are reused across bot handlers, so verify one
+        # is still alive rather than failing the update that inherits it.
+        conn_health_checks=True,
     )
 }
 

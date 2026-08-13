@@ -2,10 +2,10 @@ from aiogram import Router, F, types
 from aiogram.filters import CommandStart, Command, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup, default_state
-from asgiref.sync import sync_to_async
 from django.db import IntegrityError
 from django.utils.translation import gettext
 from bot.utils.cache import invalidate_inline_cache
+from bot.utils.db import run_db
 from voices.models import BotUser, Voice
 
 router = Router()
@@ -67,8 +67,9 @@ async def handle_description(message: types.Message, state: FSMContext, db_user:
         return
 
     try:
-        await sync_to_async(Voice.objects.create)(
-            owner=db_user,
+        await run_db(
+            Voice.objects.create,
+            owner_id=db_user.telegram_id,
             file_id=file_id,
             file_unique_id=file_unique_id,
             description=description,

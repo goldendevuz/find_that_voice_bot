@@ -104,9 +104,10 @@ class Voice(UUIDBase, TimestampBase):
         max_length=255,
     )
 
-    description = models.TextField(
-        db_index=True,
-    )
+    # No index here on purpose: the only lookup is ``icontains``, which a btree
+    # cannot serve, and indexing a TextField trips Postgres' index row size
+    # limit once a description gets long.
+    description = models.TextField()
 
     usage_count = models.PositiveIntegerField(
         default=0,
@@ -125,10 +126,20 @@ class Voice(UUIDBase, TimestampBase):
             )
         ]
 
+        # Partial indexes matching the inline search: the visible rows are
+        # always active and unarchived, and always ranked the same way.
         indexes = [
             models.Index(fields=["file_unique_id"]),
-            models.Index(fields=["usage_count"]),
-            models.Index(fields=["created"]),
+            models.Index(
+                fields=["-usage_count", "-created"],
+                condition=models.Q(is_active=True, is_archived=False, is_public=True),
+                name="voice_public_ranked_idx",
+            ),
+            models.Index(
+                fields=["owner", "-usage_count", "-created"],
+                condition=models.Q(is_active=True, is_archived=False),
+                name="voice_owner_ranked_idx",
+            ),
         ]
 
     def __str__(self):

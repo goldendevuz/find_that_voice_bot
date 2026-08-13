@@ -1,12 +1,14 @@
+import uuid
+
 from aiogram import Router, F, types
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from asgiref.sync import sync_to_async
 from django.db.models import F as DjangoF
 from django.utils.translation import gettext
 
 from voices.models import Voice, BotUser
 from bot.utils.cache import invalidate_inline_cache
+from bot.utils.db import run_db
 
 router = Router()
 
@@ -16,10 +18,46 @@ class EditVoiceStates(StatesGroup):
     waiting_for_new_audio = State()
 
 
+def _voice_id(raw: str):
+    try:
+        return uuid.UUID(raw)
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+
+def _owned(voice_id, owner_id):
+    """Scope a write to the caller's own rows.
+
+    These buttons travel with the voice message into shared chats, so whoever
+    presses them is not necessarily the owner.
+    """
+    return Voice.objects.filter(id=voice_id, owner_id=owner_id)
+
+
+async def _apply(callback: types.CallbackQuery, owner_id: int, **updates) -> bool:
+    voice_id = _voice_id(callback.data.split(':', 1)[1])
+    if voice_id is None:
+        await callback.answer()
+        return False
+    changed = await run_db(lambda: _owned(voice_id, owner_id).update(**updates))
+    if not changed:
+        await callback.answer(gettext('⚠️ This voice is not yours.'), show_alert=True)
+        return False
+    await invalidate_inline_cache(owner_id)
+    return True
+
+
 @router.callback_query(F.data.startswith('edit_desc:'))
 async def edit_description_cb(callback: types.CallbackQuery, state: FSMContext, db_user: BotUser):
-    voice_id = callback.data.split(':', 1)[1]
-    await state.update_data(voice_id=voice_id, user_id=db_user.telegram_id)
+    voice_id = _voice_id(callback.data.split(':', 1)[1])
+    if voice_id is None:
+        await callback.answer()
+        return
+    owns = await run_db(lambda: _owned(voice_id, db_user.telegram_id).exists())
+    if not owns:
+        await callback.answer(gettext('⚠️ This voice is not yours.'), show_alert=True)
+        return
+    await state.update_data(voice_id=str(voice_id), user_id=db_user.telegram_id)
     await state.set_state(EditVoiceStates.waiting_for_new_description)
     await callback.message.edit_text(gettext('✏️ Send new description.'))
     await callback.answer()
@@ -28,10 +66,13 @@ async def edit_description_cb(callback: types.CallbackQuery, state: FSMContext, 
 @router.message(EditVoiceStates.waiting_for_new_description, F.text)
 async def set_new_description(message: types.Message, state: FSMContext):
     data = await state.get_data()
-    voice_id = data.get('voice_id')
+    voice_id = _voice_id(data.get('voice_id'))
     user_id = data.get('user_id')
     new_desc = message.text
-    await sync_to_async(lambda: Voice.objects.filter(id=voice_id).update(description=new_desc))()
+    if voice_id is None or user_id is None:
+        await state.clear()
+        return
+    await run_db(lambda: _owned(voice_id, user_id).update(description=new_desc))
     await invalidate_inline_cache(user_id)
     await message.answer(gettext('✅ Description updated.'))
     await state.clear()
@@ -39,8 +80,15 @@ async def set_new_description(message: types.Message, state: FSMContext):
 
 @router.callback_query(F.data.startswith('replace_audio:'))
 async def replace_audio_cb(callback: types.CallbackQuery, state: FSMContext, db_user: BotUser):
-    voice_id = callback.data.split(':', 1)[1]
-    await state.update_data(voice_id=voice_id, user_id=db_user.telegram_id)
+    voice_id = _voice_id(callback.data.split(':', 1)[1])
+    if voice_id is None:
+        await callback.answer()
+        return
+    owns = await run_db(lambda: _owned(voice_id, db_user.telegram_id).exists())
+    if not owns:
+        await callback.answer(gettext('⚠️ This voice is not yours.'), show_alert=True)
+        return
+    await state.update_data(voice_id=str(voice_id), user_id=db_user.telegram_id)
     await state.set_state(EditVoiceStates.waiting_for_new_audio)
     await callback.message.edit_text(gettext('🔁 Send new voice file.'))
     await callback.answer()
@@ -49,24 +97,27 @@ async def replace_audio_cb(callback: types.CallbackQuery, state: FSMContext, db_
 @router.message(EditVoiceStates.waiting_for_new_audio, F.voice | F.audio)
 async def set_new_audio(message: types.Message, state: FSMContext):
     data = await state.get_data()
-    voice_id = data.get('voice_id')
+    voice_id = _voice_id(data.get('voice_id'))
     user_id = data.get('user_id')
-    telegram_file = message.voice or message.audio
+    if voice_id is None or user_id is None:
+        await state.clear()
+        return
 
+    telegram_file = message.voice or message.audio
     file_id = telegram_file.file_id
     file_unique_id = telegram_file.file_unique_id
 
-    existing = await sync_to_async(
-        lambda: Voice.objects.filter(id=voice_id).values_list('file_unique_id', flat=True).first()
-    )()
+    existing = await run_db(
+        lambda: _owned(voice_id, user_id).values_list('file_unique_id', flat=True).first()
+    )
     if existing == file_unique_id:
         await message.answer(gettext('⚠️ This is the same voice. No changes made.'))
         await state.clear()
         return
 
-    await sync_to_async(lambda: Voice.objects.filter(id=voice_id).update(
+    await run_db(lambda: _owned(voice_id, user_id).update(
         file_id=file_id, file_unique_id=file_unique_id
-    ))()
+    ))
     await invalidate_inline_cache(user_id)
     await message.answer(gettext('✅ Voice file replaced.'))
     await state.clear()
@@ -80,39 +131,32 @@ async def invalid_replace_audio(message: types.Message):
 @router.callback_query(F.data.startswith('archive:'))
 async def archive_cb(callback: types.CallbackQuery, db_user: BotUser, state: FSMContext):
     await state.clear()
-    voice_id = callback.data.split(':', 1)[1]
-    await sync_to_async(lambda: Voice.objects.filter(id=voice_id).update(is_active=False, is_archived=True))()
-    await invalidate_inline_cache(db_user.telegram_id)
-    await callback.message.edit_text(gettext('📦 Voice archived.'))
-    await callback.answer()
+    if await _apply(callback, db_user.telegram_id, is_active=False, is_archived=True):
+        await callback.message.edit_text(gettext('📦 Voice archived.'))
+        await callback.answer()
 
 
 @router.callback_query(F.data.startswith('delete:'))
 async def delete_cb(callback: types.CallbackQuery, db_user: BotUser, state: FSMContext):
-    voice_id = callback.data.split(':', 1)[1]
-    await sync_to_async(lambda: Voice.objects.filter(id=voice_id).update(is_active=False))()
-    await invalidate_inline_cache(db_user.telegram_id)
-    undo_button = types.InlineKeyboardMarkup(
-        inline_keyboard=[[types.InlineKeyboardButton(text='↩️ Undo', callback_data=f'undo:{voice_id}')]]
-    )
-    await callback.message.edit_text(gettext('🗑️ Voice removed.'), reply_markup=undo_button)
-    await callback.answer()
     await state.clear()
+    voice_id = callback.data.split(':', 1)[1]
+    if await _apply(callback, db_user.telegram_id, is_active=False):
+        undo_button = types.InlineKeyboardMarkup(
+            inline_keyboard=[[types.InlineKeyboardButton(text='↩️ Undo', callback_data=f'undo:{voice_id}')]]
+        )
+        await callback.message.edit_text(gettext('🗑️ Voice removed.'), reply_markup=undo_button)
+        await callback.answer()
 
 
 @router.callback_query(F.data.startswith('toggle_public:'))
 async def toggle_public_cb(callback: types.CallbackQuery, db_user: BotUser):
-    voice_id = callback.data.split(':', 1)[1]
-    await sync_to_async(lambda: Voice.objects.filter(id=voice_id).update(is_public=~DjangoF('is_public')))()
-    await invalidate_inline_cache(db_user.telegram_id)
-    await callback.answer(gettext('✅ Visibility toggled.'))
-    await callback.message.edit_text(gettext('✅ Visibility toggled.'))
+    if await _apply(callback, db_user.telegram_id, is_public=~DjangoF('is_public')):
+        await callback.answer(gettext('✅ Visibility toggled.'))
+        await callback.message.edit_text(gettext('✅ Visibility toggled.'))
 
 
 @router.callback_query(F.data.startswith('undo:'))
 async def undo_cb(callback: types.CallbackQuery, db_user: BotUser):
-    voice_id = callback.data.split(':', 1)[1]
-    await sync_to_async(lambda: Voice.objects.filter(id=voice_id).update(is_active=True))()
-    await invalidate_inline_cache(db_user.telegram_id)
-    await callback.message.edit_text(gettext('↩️ Voice restored.'))
-    await callback.answer()
+    if await _apply(callback, db_user.telegram_id, is_active=True):
+        await callback.message.edit_text(gettext('↩️ Voice restored.'))
+        await callback.answer()

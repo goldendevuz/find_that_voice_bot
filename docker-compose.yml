@@ -56,6 +56,9 @@ services:
     environment:
       - DATABASE_URL=postgres://postgres:postgres@db:5432/find_that_voice
       - REDIS_URL=redis://redis:6379/0
+      # The bot serves no HTTP. DEBUG in a long-lived process only costs it
+      # memory, because Django keeps every SQL query it runs.
+      - DEBUG=False
     depends_on:
       db:
         condition: service_healthy

@@ -8,10 +8,18 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'core.settings')
 django.setup()
 
 from aiogram import Bot, Dispatcher
+from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.fsm.storage.memory import MemoryStorage
 
 from bot.handlers import save_voice, inline, lang, editor
 from bot.middlewares.db_user import DbUserMiddleware
+
+# aiogram waits 60s per request by default. An inline query is dead long before
+# that, so a stalled answerInlineQuery just holds the slot; fail fast instead.
+REQUEST_TIMEOUT = float(os.getenv("TELEGRAM_REQUEST_TIMEOUT", "20"))
+# Longer long-poll means far fewer getUpdates round trips. aiogram allows the
+# request itself session.timeout + this, so polling is unaffected by the above.
+POLLING_TIMEOUT = int(os.getenv("TELEGRAM_POLLING_TIMEOUT", "30"))
 
 async def main():
     logging.basicConfig(
@@ -24,7 +32,7 @@ async def main():
         logging.error("BOT_TOKEN is not set!")
         return
 
-    bot = Bot(token=bot_token)
+    bot = Bot(token=bot_token, session=AiohttpSession(timeout=REQUEST_TIMEOUT))
     dp = Dispatcher(storage=MemoryStorage())
 
     # Middlewares
@@ -37,7 +45,7 @@ async def main():
     dp.include_router(editor.router)
 
     logging.info("Starting bot...")
-    await dp.start_polling(bot)
+    await dp.start_polling(bot, polling_timeout=POLLING_TIMEOUT)
 
 if __name__ == "__main__":
     try:
