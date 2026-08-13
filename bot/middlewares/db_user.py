@@ -16,8 +16,6 @@ async def get_user(telegram_id: int) -> BotUser:
     )
     return user
 
-from voices.models import BotUser
-
 class DbUserMiddleware(BaseMiddleware):
     async def __call__(
         self,

@@ -108,10 +108,6 @@ class Voice(UUIDBase, TimestampBase):
         db_index=True,
     )
 
-    created = models.DateTimeField(
-        auto_now_add=True,
-    )
-
     usage_count = models.PositiveIntegerField(
         default=0,
     )

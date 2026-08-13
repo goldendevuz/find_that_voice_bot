@@ -12,10 +12,6 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-# Example translation
-msgid "Hello"
-msgstr "Привет"
-
 msgid "Current language:"
 msgstr "Текущий язык:"
 
@@ -30,9 +26,6 @@ msgstr "🇷🇺 Русский"
 
 msgid "🇺🇿 O'zbek"
 msgstr "🇺🇿 O'zbek"
-
-msgid "Hello, world!"
-msgstr "Привет, мир!"
 
 msgid "👋 Welcome to Find That Voice!\n\nSend me any voice message, and I'll ask you for a description. Later, you can search for it in any chat by typing:\n`@FindThatVoiceBot <your description>`"
 msgstr "👋 Добро пожаловать в Find That Voice!\n\nОтправьте любое голосовое сообщение, и я попрошу вас дать описание. Позже вы сможете искать его в любом чате, введя:\n`@FindThatVoiceBot <ваше описание>`"
@@ -51,3 +44,39 @@ msgstr "❌ Не удалось сохранить голос. Пожалуйс�
 
 msgid "Please send text only for the description."
 msgstr "Пожалуйста, отправляйте только текст для описания."
+
+msgid "Cancelled"
+msgstr "Отменено"
+
+msgid "❗ Something went wrong. Please send the voice message again."
+msgstr "❗ Что-то пошло не так. Пожалуйста, отправьте голосовое сообщение еще раз."
+
+msgid "✏️ Send new description."
+msgstr "✏️ Отправьте новое описание."
+
+msgid "✅ Description updated."
+msgstr "✅ Описание обновлено."
+
+msgid "🔁 Send new voice file."
+msgstr "🔁 Отправьте новый голосовой файл."
+
+msgid "⚠️ This is the same voice. No changes made."
+msgstr "⚠️ Это тот же голос. Изменения не внесены."
+
+msgid "✅ Voice file replaced."
+msgstr "✅ Голосовой файл заменён."
+
+msgid "Please send a voice message only."
+msgstr "Пожалуйста, отправляйте только голосовое сообщение."
+
+msgid "📦 Voice archived."
+msgstr "📦 Голос архивирован."
+
+msgid "🗑️ Voice removed."
+msgstr "🗑️ Голос удалён."
+
+msgid "✅ Visibility toggled."
+msgstr "✅ Видимость переключена."
+
+msgid "↩️ Voice restored."
+msgstr "↩️ Голос восстановлен."
