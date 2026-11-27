@@ -1,6 +1,24 @@
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "2"
+
+x-app: &app
+  build: .
+  image: find_that_voice_bot-app
+  logging: *logging
+  env_file:
+    - .env
+  environment:
+    DATABASE_URL: postgres://postgres:postgres@db:5432/find_that_voice
+    REDIS_URL: redis://redis:6379/0
+    DEBUG: "False"
+
 services:
   db:
     image: postgres:16-alpine
+    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "max_connections=30"]
     env_file:
       - .env
     environment:
@@ -9,56 +27,41 @@ services:
       POSTGRES_DB: find_that_voice
     volumes:
       - postgres16_data:/var/lib/postgresql/data
-    ports:
-      - "5434:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 5s
+      interval: 10s
       timeout: 5s
       retries: 5
+    mem_limit: 128m
+    restart: unless-stopped
+    logging: *logging
 
   redis:
     image: redis:7-alpine
-    command: ["redis-server", "--bind", "0.0.0.0"]
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
+    command: ["redis-server", "--maxmemory", "32mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
+      interval: 10s
       timeout: 5s
       retries: 5
+    mem_limit: 48m
+    restart: unless-stopped
+    logging: *logging
 
-  # One-shot service: regenerates and applies migrations on every `up`,
-  # so schema changes never need a manual makemigrations/migrate.
+  # One-shot service: applies the committed migrations on every `up`.
   migrations:
-    build: .
+    <<: *app
     command: ["true"]
     entrypoint: ["/app/entrypoint.sh"]
-    env_file:
-      - .env
-    environment:
-      - DATABASE_URL=postgres://postgres:postgres@db:5432/find_that_voice
-      - REDIS_URL=redis://redis:6379/0
     depends_on:
       db:
         condition: service_healthy
-    volumes:
-      - .:/app
+    mem_limit: 128m
     restart: "no"
 
   bot:
-    build: .
+    <<: *app
     command: python -m bot
-    env_file:
-      - .env
-    environment:
-      - DATABASE_URL=postgres://postgres:postgres@db:5432/find_that_voice
-      - REDIS_URL=redis://redis:6379/0
-      # The bot serves no HTTP. DEBUG in a long-lived process only costs it
-      # memory, because Django keeps every SQL query it runs.
-      - DEBUG=False
     depends_on:
       db:
         condition: service_healthy
@@ -66,18 +69,14 @@ services:
         condition: service_healthy
       migrations:
         condition: service_completed_successfully
-    volumes:
-      - .:/app
+    mem_limit: 160m
     restart: unless-stopped
 
+  # Started only on demand: docker compose --profile admin up -d admin
   admin:
-    build: .
+    <<: *app
     command: python manage.py runserver 0.0.0.0:8003
-    env_file:
-      - .env
-    environment:
-      - DATABASE_URL=postgres://postgres:postgres@db:5432/find_that_voice
-      - REDIS_URL=redis://redis:6379/0
+    profiles: ["admin"]
     depends_on:
       db:
         condition: service_healthy
@@ -86,11 +85,8 @@ services:
       migrations:
         condition: service_completed_successfully
     ports:
-      - "8003:8003"
-    volumes:
-      - .:/app
-    restart: unless-stopped
+      - "127.0.0.1:8003:8003"
+    mem_limit: 128m
 
 volumes:
   postgres16_data:
-  redis_data:

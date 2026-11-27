@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs on every container start: regenerates and applies migrations,
+# Runs before the services start: applies the committed migrations,
 # then hands off to the service command.
 set -e
 
@@ -18,9 +18,6 @@ except Exception as exc:
 " 2>/dev/null; do
     sleep 1
 done
-
-echo "==> makemigrations"
-python manage.py makemigrations --noinput
 
 echo "==> migrate"
 python manage.py migrate --noinput

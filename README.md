@@ -22,10 +22,13 @@ Make sure to add your Telegram `BOT_TOKEN` in the `.env` file. (You can get one 
 docker-compose up -d --build
 ```
 
-This will start three containers:
+This starts these containers:
 - `db`: PostgreSQL database
 - `bot`: The Aiogram bot process
-- `admin`: The Django admin web interface (running on port `8003`)
+- `redis`: Cache for inline search results
+
+The admin panel is optional: `docker compose --profile admin up -d admin` (port `8003`, localhost only).
+After changing models, run `python manage.py makemigrations` and commit the new files.
 
 ### 3. Access Admin Panel
 First, create a superuser for the Django admin:
