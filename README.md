@@ -38,6 +38,11 @@ docker-compose exec admin python manage.py createsuperuser
 
 Then navigate to `http://localhost:8003/admin` in your browser.
 
+## Mini App
+The bot also serves a voice library (play, add text, sender profiles) on port 8080.
+Telegram only opens it over HTTPS: set `WEBAPP_URL` to a public address. With a Cloudflare Tunnel, also set
+`COMPOSE_PROFILES=tunnel`, `CLOUDFLARE_TUNNEL_ID` and `CLOUDFLARE_CREDENTIALS_FILE` in `.env`.
+
 ## Inline Mode Setup
 To enable inline mode, you must talk to [@BotFather](https://t.me/BotFather):
 1. Send `/mybots`

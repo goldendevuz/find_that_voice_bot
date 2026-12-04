@@ -195,7 +195,8 @@ async def audio(request):
     if voice.needs_file:
         return error(409, "needs_file")
     response, failure = await _download(request.app[BOT], voice.file_id)
-    return response or failure
+    # ``is None``, never truthiness: this aiohttp treats an empty-state Response as false.
+    return failure if response is None else response
 
 
 async def photo(request):
@@ -207,9 +208,10 @@ async def photo(request):
     if not file_id:
         return error(404, "not_found")
     response, failure = await _download(request.app[BOT], file_id)
-    if response:
-        response.content_type = "image/jpeg"
-    return response or failure
+    if response is None:
+        return failure
+    response.content_type = "image/jpeg"
+    return response
 
 
 async def send_to_chat(request):

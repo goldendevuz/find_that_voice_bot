@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import hmac
+import io
 import json
 import time
 from datetime import datetime, timezone
@@ -115,6 +116,21 @@ class LibraryTests(TransactionTestCase):
             async_to_sync(run)()
         self.assertEqual((len(replies), Voice.objects.count()), (1, 3))
         self.assertIn("Vali (3)", replies[0])
+
+    async def test_api_serves_audio_and_photo(self):
+        voice, _ = await sync_to_async(self.save)(message(person(1)))
+        await sync_to_async(Speaker.objects.filter(id=voice.speaker_id).update)(photo_file_id="p1")
+        bot = mock.Mock(token=TOKEN)
+        bot.get_file = mock.AsyncMock(return_value=NS(file_path="voice/a.oga"))
+        bot.download_file = mock.AsyncMock(side_effect=lambda path: io.BytesIO(b"OggS"))
+        with mock.patch.object(web, "run_db", same_thread_db):
+            async with TestClient(TestServer(web.make_app(bot))) as client:
+                for path, kind in ((f"/api/voices/{voice.id}/audio", "audio/ogg"),
+                                   (f"/api/speakers/{voice.speaker_id}/photo", "image/jpeg")):
+                    got = await client.get(path, headers=init_data(1))
+                    self.assertEqual((got.status, got.content_type, await got.read()), (200, kind, b"OggS"))
+                bot.get_file.side_effect = OSError()
+                self.assertEqual((await client.get(f"/api/voices/{voice.id}/audio", headers=init_data(1))).status, 502)
 
     async def test_api_auth_and_isolation(self):
         voice, _ = await sync_to_async(self.save)(message(person(1)))

@@ -88,5 +88,23 @@ services:
       - "127.0.0.1:8003:8003"
     mem_limit: 128m
 
+  # HTTPS for the Mini App; enable with COMPOSE_PROFILES=tunnel
+  cloudflared:
+    image: cloudflare/cloudflared:2026.10.3
+    profiles: ["tunnel"]
+    command: >
+      tunnel --no-autoupdate run
+      --credentials-file /etc/cloudflared/creds.json
+      --url http://bot:8080
+      ${CLOUDFLARE_TUNNEL_ID:-}
+    user: "1000:1000"
+    volumes:
+      - ${CLOUDFLARE_CREDENTIALS_FILE:-/dev/null}:/etc/cloudflared/creds.json:ro
+    depends_on:
+      - bot
+    mem_limit: 128m
+    restart: unless-stopped
+    logging: *logging
+
 volumes:
   postgres16_data:
