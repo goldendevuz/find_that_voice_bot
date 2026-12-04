@@ -27,15 +27,6 @@ msgstr "🇷🇺 Русский"
 msgid "🇺🇿 O'zbek"
 msgstr "🇺🇿 O'zbek"
 
-msgid "👋 Welcome to Find That Voice!\n\nSend me any voice message, and I'll ask you for a description. Later, you can search for it in any chat by typing:\n`@FindThatVoiceBot <your description>`"
-msgstr "👋 Добро пожаловать в Find That Voice!\n\nОтправьте любое голосовое сообщение, и я попрошу вас дать описание. Позже вы сможете искать его в любом чате, введя:\n`@FindThatVoiceBot <ваше описание>`"
-
-msgid "🎙️ Voice received! Now, send me a text description or keywords for this voice."
-msgstr "🎙️ Голос получен! Теперь отправьте мне текстовое описание или ключевые слова для этого голоса."
-
-msgid "✅ Voice saved successfully! You can now search for it using inline mode."
-msgstr "✅ Голос успешно сохранён! Теперь вы можете искать его в inline‑режиме."
-
 msgid "⚠️ You have already saved this voice message."
 msgstr "⚠️ Вы уже сохранили это голосовое сообщение."
 
@@ -80,3 +71,42 @@ msgstr "✅ Видимость переключена."
 
 msgid "↩️ Voice restored."
 msgstr "↩️ Голос восстановлен."
+
+msgid "👋 Welcome to Find That Voice!\n\nSend or forward me voice messages, as many at once as you like. Add text now or later: reply to an audio with its description. Then find it in any chat by typing:\n`@FindThatVoiceBot <text or name>`"
+msgstr "👋 Добро пожаловать в Find That Voice!\n\nОтправляйте или пересылайте голосовые, сколько угодно за раз. Текст можно добавить сразу или позже: ответьте на аудио описанием. Потом найдите его в любом чате:\n`@FindThatVoiceBot <текст или имя>`"
+
+msgid "Your voice library:"
+msgstr "Ваша библиотека голосовых:"
+
+msgid "The library app is not available yet."
+msgstr "Приложение библиотеки пока недоступно."
+
+msgid "📚 Open my library"
+msgstr "📚 Открыть библиотеку"
+
+msgid "✅ Saved: %(count)s"
+msgstr "✅ Сохранено: %(count)s"
+
+msgid "♻️ Restored with their text: %(count)s"
+msgstr "♻️ Восстановлено с текстом: %(count)s"
+
+msgid "ℹ️ Already in your library: %(count)s"
+msgstr "ℹ️ Уже в библиотеке: %(count)s"
+
+msgid "❌ Failed: %(count)s"
+msgstr "❌ Не сохранено: %(count)s"
+
+msgid "👤 From: %(names)s"
+msgstr "👤 От: %(names)s"
+
+msgid "✏️ Without text: %(count)s. Reply to any audio with text, or add it in the library."
+msgstr "✏️ Без текста: %(count)s. Ответьте на аудио текстом или добавьте его в библиотеке."
+
+msgid "✅ Saved from %(name)s. Send its text now, or add it later."
+msgstr "✅ Сохранено (%(name)s). Отправьте текст сейчас или добавьте позже."
+
+msgid "Send me audio to save it. To add text, reply to that audio with it."
+msgstr "Чтобы сохранить, отправьте аудио. Чтобы добавить текст, ответьте им на это аудио."
+
+msgid "⚠️ This voice is not yours."
+msgstr "⚠️ Это не ваше аудио."

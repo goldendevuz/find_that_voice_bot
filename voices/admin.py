@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import BotUser, Voice
+from .models import BotUser, Speaker, Voice
 
 
 class BaseAdmin(admin.ModelAdmin):
@@ -19,3 +19,10 @@ class VoiceAdmin(BaseAdmin):
     search_fields = ('description', 'owner__username', 'owner__telegram_id')
     list_filter = ('created', 'is_active', 'is_archived', 'is_public')
     readonly_fields = ('file_id', 'file_unique_id')
+
+
+@admin.register(Speaker)
+class SpeakerAdmin(BaseAdmin):
+    list_display = ('name', 'username', 'kind', 'tg_id', 'owner')
+    search_fields = ('name', 'username', 'tg_id')
+    list_filter = ('kind',)

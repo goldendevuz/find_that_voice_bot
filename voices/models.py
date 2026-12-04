@@ -85,6 +85,40 @@ class BotUser(TimestampBase):
         return self.username or self.first_name or str(self.telegram_id)
 
 
+class Speaker(UUIDBase, TimestampBase):
+    """
+    Whoever originally sent an audio, as far as Telegram reveals it.
+    Scoped to the owner so one user's labels never leak into another's library.
+    """
+
+    SELF = "self"
+    USER = "user"
+    HIDDEN = "hidden"
+    CHAT = "chat"
+    MANUAL = "manual"
+
+    owner = models.ForeignKey(BotUser, on_delete=models.CASCADE, related_name="speakers")
+    key = models.CharField(max_length=300)
+    kind = models.CharField(max_length=10)
+    tg_id = models.BigIntegerField(null=True, blank=True)
+    name = models.CharField(max_length=255)
+    username = models.CharField(max_length=255, blank=True, default="")
+    bio = models.TextField(blank=True, default="")
+    language_code = models.CharField(max_length=16, blank=True, default="")
+    is_premium = models.BooleanField(default=False)
+    photo_file_id = models.CharField(max_length=255, blank=True, default="")
+    profile_checked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta(TimestampBase.Meta):
+        db_table = "voices_speaker"
+        constraints = [
+            models.UniqueConstraint(fields=["owner", "key"], name="unique_speaker_per_owner")
+        ]
+
+    def __str__(self):
+        return self.name
+
+
 class Voice(UUIDBase, TimestampBase):
     """
     Stored Telegram voice/audio reference.
@@ -107,7 +141,18 @@ class Voice(UUIDBase, TimestampBase):
     # No index here on purpose: the only lookup is ``icontains``, which a btree
     # cannot serve, and indexing a TextField trips Postgres' index row size
     # limit once a description gets long.
-    description = models.TextField()
+    # Empty until the owner gets round to describing it.
+    description = models.TextField(blank=True, default="")
+
+    speaker = models.ForeignKey(
+        Speaker, null=True, blank=True, on_delete=models.SET_NULL, related_name="voices"
+    )
+    # Telegram file ids are typed: a voice id cannot be sent as audio or back.
+    media_type = models.CharField(max_length=5, default="voice")
+    duration = models.PositiveIntegerField(default=0)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    # Text survived but the file id no longer works; re-sending the audio revives it.
+    needs_file = models.BooleanField(default=False)
 
     usage_count = models.PositiveIntegerField(
         default=0,

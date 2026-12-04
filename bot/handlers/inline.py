@@ -8,14 +8,16 @@ from aiogram.types import (
     InlineKeyboardMarkup,
     InlineQuery,
     InlineQueryResultArticle,
+    InlineQueryResultCachedAudio,
     InlineQueryResultCachedVoice,
     InputTextMessageContent,
 )
-from django.db.models import F as DjangoF, Q
+from django.db.models import F as DjangoF
 
 from voices.models import Voice, BotUser
 from bot.utils.cache import cache_get, cache_key, cache_set, get_version
 from bot.utils.db import run_db
+from voices.library import inline_search
 
 router = Router()
 
@@ -30,20 +32,15 @@ PAGE_SIZE = 20
 ANSWER_CACHE_TIME = int(os.getenv("INLINE_CACHE_TIME", "30"))
 
 
-def _search(telegram_id: int, text: str, offset: int):
-    qs = Voice.objects.filter(is_active=True, is_archived=False).filter(
-        # owner_id is the telegram id itself, so this avoids joining BotUser.
-        Q(is_public=True) | Q(owner_id=telegram_id)
-    )
-    if text:
-        qs = qs.filter(description__icontains=text)
-    return list(
-        qs.order_by("-usage_count", "-created")
-        .only("id", "file_id", "description", "owner_id")[offset : offset + PAGE_SIZE]
-    )
+def _title(voice: Voice) -> str:
+    """Telegram rejects the whole answer if any title is empty."""
+    if voice.description:
+        return voice.description[:100]
+    who = voice.speaker.name if voice.speaker else "🎙"
+    return f"{who} · {(voice.sent_at or voice.created):%d.%m.%Y}"[:100]
 
 
-def _build_result(voice: Voice, telegram_id: int) -> InlineQueryResultCachedVoice:
+def _build_result(voice: Voice, telegram_id: int):
     keyboard = None
     # Only the owner gets the edit controls. Other users cannot act on the voice
     # anyway, and dropping the markup shrinks the answer we have to upload.
@@ -82,10 +79,14 @@ def _build_result(voice: Voice, telegram_id: int) -> InlineQueryResultCachedVoic
                 ],
             ]
         )
+    if voice.media_type == "audio":
+        return InlineQueryResultCachedAudio(
+            id=str(voice.id), audio_file_id=voice.file_id, reply_markup=keyboard
+        )
     return InlineQueryResultCachedVoice(
         id=str(voice.id),
         voice_file_id=voice.file_id,
-        title=voice.description[:100],
+        title=_title(voice),
         reply_markup=keyboard,
     )
 
@@ -112,7 +113,7 @@ async def inline_query_handler(query: InlineQuery, db_user: BotUser):
     if cached is not None:
         results, next_offset = cached
     else:
-        voices = await run_db(_search, db_user.telegram_id, text, offset)
+        voices = await run_db(inline_search, db_user.telegram_id, text, offset, PAGE_SIZE)
         results = [_build_result(voice, db_user.telegram_id) for voice in voices]
         next_offset = str(offset + PAGE_SIZE) if len(voices) == PAGE_SIZE else ""
         await cache_set(key, (results, next_offset))

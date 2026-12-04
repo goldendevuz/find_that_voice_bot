@@ -10,9 +10,12 @@ django.setup()
 from aiogram import Bot, Dispatcher
 from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.types import MenuButtonWebApp, WebAppInfo
 
 from bot.handlers import save_voice, inline, lang, editor
 from bot.middlewares.db_user import DbUserMiddleware
+from bot.utils.webapp import WEBAPP_URL
+from bot.web import start_web
 
 # aiogram waits 60s per request by default. An inline query is dead long before
 # that, so a stalled answerInlineQuery just holds the slot; fail fast instead.
@@ -44,8 +47,21 @@ async def main():
     dp.include_router(lang.router)
     dp.include_router(editor.router)
 
+    web_runner = await start_web(bot, int(os.getenv("WEB_PORT", "8080")))
+    if WEBAPP_URL.startswith("https://"):
+        try:
+            await bot.set_chat_menu_button(
+                menu_button=MenuButtonWebApp(text="Kutubxona", web_app=WebAppInfo(url=WEBAPP_URL))
+            )
+        except Exception:
+            # Cosmetic; a flaky Telegram call must not stop the bot from polling.
+            logging.warning("Could not set the menu button", exc_info=True)
+
     logging.info("Starting bot...")
-    await dp.start_polling(bot, polling_timeout=POLLING_TIMEOUT)
+    try:
+        await dp.start_polling(bot, polling_timeout=POLLING_TIMEOUT)
+    finally:
+        await web_runner.cleanup()
 
 if __name__ == "__main__":
     try:
