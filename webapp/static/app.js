@@ -8,7 +8,7 @@ const SPEEDS = [1, 1.5, 2];
 
 const state = {
   lang: "uz", filter: "all", q: "", speaker: null,
-  items: [], total: 0, counts: {}, speakers: [], bot: "", request: 0, loading: false,
+  items: [], total: 0, counts: {}, speakers: [], bot: "", speech: false, request: 0, loading: false,
 };
 
 const t = (key, vars = {}) =>
@@ -63,7 +63,8 @@ async function call(path, { method = "GET", body, blob = false } = {}) {
   return blob ? response.blob() : response.json();
 }
 
-const failText = (error) => t(error?.status === 401 ? "expired" : error?.status === 413 ? "tooBig" : "fail");
+const FAILS = { 401: "expired", 413: "tooBig", 429: "reportLimit", 503: "speechOff" };
+const failText = (error) => t(FAILS[error?.status] || "fail");
 
 /* ---------- formatting ---------- */
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -122,7 +123,7 @@ async function peaksOf(blob) {
 
 async function clip(voice) {
   if (!clips.has(voice.id)) {
-    const blob = await call(`/api/voices/${voice.id}/audio`, { blob: true });
+    const blob = await call(voice.src || `/api/voices/${voice.id}/audio`, { blob: true });
     clips.set(voice.id, { url: URL.createObjectURL(blob), peaks: await peaksOf(blob) });
     if (clips.size > 30) {
       const [oldest, value] = clips.entries().next().value;
@@ -132,6 +133,21 @@ async function clip(voice) {
   }
   return clips.get(voice.id);
 }
+
+/* One particular version of a voice, whichever is chosen. */
+const variant = (voice, which) => ({ ...voice, id: `${voice.id}~${which}`, base: voice,
+  src: `/api/voices/${voice.id}/audio?variant=${which}` });
+
+/* The files behind these ids changed; fetch them again. */
+function forget(id) {
+  if (player.voice && (player.voice.id === id || player.voice.base?.id === id)) stop();
+  for (const key of [id, `${id}~ai`, `${id}~original`]) {
+    if (clips.has(key)) URL.revokeObjectURL(clips.get(key).url);
+    clips.delete(key);
+  }
+}
+
+const playable = (voice) => !voice.needs_file || voice.use_ai;
 
 async function toggle(voice) {
   haptic();
@@ -224,7 +240,7 @@ function paintPlayer() {
   mini.replaceChildren(
     playButton(voice),
     h("div", { class: "mini-main" },
-      h("button", { type: "button", class: "mini-title", onclick: () => openSheet(voice) },
+      h("button", { type: "button", class: "mini-title", onclick: () => openSheet(voice.base || voice) },
         voice.description || speakerName(voice.speaker)),
       wave(voice)),
     speedButton(),
@@ -324,13 +340,13 @@ async function setLanguage(code) {
 
 async function refreshMe() {
   const me = await call("/api/me");
-  Object.assign(state, { counts: me.counts, speakers: me.speakers, bot: me.bot });
+  Object.assign(state, { counts: me.counts, speakers: me.speakers, bot: me.bot, speech: me.speech });
   return me;
 }
 
 /* ---------- list ---------- */
 function row(voice) {
-  const lost = voice.needs_file;
+  const lost = !playable(voice);
   return h("li", { class: `row${lost ? " lost" : ""}`, "data-row": voice.id },
     lost ? h("span", { class: "play ghost" }, icon("restore")) : playButton(voice),
     h("button", { type: "button", class: "body", onclick: () => openSheet(voice) },
@@ -339,7 +355,8 @@ function row(voice) {
         voice.speaker ? avatar(voice.speaker, "sm") : null,
         h("span", { class: "who" }, speakerName(voice.speaker)),
         voice.duration ? timeTag(voice) : null,
-        h("span", {}, day(voice.date)))),
+        h("span", {}, day(voice.date)),
+        voice.use_ai ? h("span", {}, t("aiShort")) : null)),
     icon(voice.description ? "right" : "pen"));
 }
 
@@ -402,6 +419,69 @@ async function sync() {
   await load(0);
 }
 
+/* ---------- original or AI voice ---------- */
+function reportBox(voice, kind) {
+  const box = h("div", { class: "report" });
+  box.append(h("button", { type: "button", class: "link", onclick: () => {
+    const comment = h("textarea", { rows: 2, maxLength: 1000, placeholder: t("reportHint"), "aria-label": t("reportHint") });
+    const send = h("button", { type: "button", class: "btn", onclick: () => run(send, async () => {
+      await call(`/api/voices/${voice.id}/report`, { method: "POST", body: { kind, comment: comment.value } });
+      haptic("ok");
+      box.replaceChildren(h("p", { class: "note" }, t("reportSent")));
+    }) }, t("reportSend"));
+    box.replaceChildren(comment, h("p", { class: "note" }, t("reportShare")), send);
+    comment.focus();
+  } }, t(kind === "stt" ? "reportStt" : "reportTts")));
+  return box;
+}
+
+function aiSection(voice) {
+  if (!state.speech && !voice.ai) return [];
+  const refresh = async () => {
+    forget(voice.id);
+    await sync();
+    openSheet(voice);
+  };
+  const make = (button, code) => run(button, async () => {
+    toast(t("aiMaking"));
+    await change(voice, code ? { voice: code } : {}, "POST", "/ai");
+    haptic("ok");
+    toast(t("aiMade"));
+    await refresh();
+  });
+  const button = (label, onclick, cls = "btn", disabled = false) =>
+    h("button", { type: "button", class: cls, disabled, onclick: (e) => onclick(e.currentTarget) }, label);
+
+  if (!voice.ai) {
+    return [h("h3", {}, t("aiTitle")),
+      h("p", { class: "note" }, t(voice.description ? "aiHint" : "aiNeedsText")),
+      button(t("aiMake"), make, "btn", !voice.description)];
+  }
+  const option = (useAi, label, source, detail) => h("li", {},
+    source ? playButton(source) : h("span", { class: "play ghost" }, icon("restore")),
+    h("button", { type: "button", class: "version", "aria-pressed": String(voice.use_ai === useAi),
+      onclick: (e) => {
+        if (voice.use_ai !== useAi) run(e.currentTarget, async () => {
+          await change(voice, { use_ai: useAi });
+          haptic("ok");
+          await refresh();
+        });
+      } },
+      h("span", {}, h("strong", {}, label), h("small", {}, detail)),
+      h("i", { "aria-hidden": "true" })));
+  const swap = voice.ai.voice === "m1" ? "f1" : "m1";
+  return [h("h3", {}, t("aiChoose")),
+    h("ul", { class: "versions" },
+      option(false, t("original"), voice.needs_file ? null : variant(voice, "original"),
+        t(voice.needs_file ? "lostTitle" : "originalHint")),
+      option(true, t("aiVoice"), variant(voice, "ai"), t(voice.ai.voice === "m1" ? "male" : "female"))),
+    voice.ai.stale ? h("p", { class: "note warn" }, t("aiStale")) : null,
+    state.speech ? h("div", { class: "profile-actions" },
+      voice.ai.stale ? button(t("aiAgain"), (b) => make(b, voice.ai.voice), "link", !voice.description) : null,
+      button(t(swap === "m1" ? "aiMale" : "aiFemale"), (b) => make(b, swap), "link", !voice.description)) : null,
+    reportBox(voice, "tts")];
+}
+
 /* ---------- sheet ---------- */
 async function change(voice, body, method = "PATCH", suffix = "") {
   const updated = await call(`/api/voices/${voice.id}${suffix}`, { method, body });
@@ -411,7 +491,7 @@ async function change(voice, body, method = "PATCH", suffix = "") {
 
 function openSheet(voice) {
   const sheet = $("sheet");
-  const lost = voice.needs_file;
+  const lost = !playable(voice);
 
   const text = h("textarea", { id: "text", rows: 3, maxLength: 1000, value: voice.description,
     placeholder: t("textHint"), oninput: () => { save.disabled = text.value.trim() === voice.description; } });
@@ -469,12 +549,13 @@ function openSheet(voice) {
       h("span", { class: "date" }, day(voice.date)),
       iconButton("x", t("close"), closeSheet)),
     h("div", { class: "scroll" },
-      lost
-        ? h("div", { class: "notice" }, h("strong", {}, t("lostTitle")), h("p", {}, t("lostText")))
-        : h("div", { class: "stage" }, playButton(voice, "play big"), wave(voice),
-            h("div", { class: "stage-meta" }, timeTag(voice), speedButton())),
+      voice.needs_file ? h("div", { class: "notice" }, h("strong", {}, t("lostTitle")), h("p", {}, t("lostText"))) : null,
+      lost ? null : h("div", { class: "stage" }, playButton(voice, "play big"), wave(voice),
+        h("div", { class: "stage-meta" }, timeTag(voice), speedButton())),
       h("label", { class: "field-label", htmlFor: "text" }, t("textLabel")),
       text, save,
+      voice.auto_text ? reportBox(voice, "stt") : null,
+      ...aiSection(voice),
       h("h3", {}, t("speaker")),
       speaker ? h("div", { class: "profile" },
         avatar(speaker, "xl"),

@@ -228,3 +228,4 @@ media/
 # Ignore migration files, but not __init__.py
 backups/
 history.txt
+speech/

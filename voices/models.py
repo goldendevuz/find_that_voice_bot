@@ -107,6 +107,8 @@ class Speaker(UUIDBase, TimestampBase):
     language_code = models.CharField(max_length=16, blank=True, default="")
     is_premium = models.BooleanField(default=False)
     photo_file_id = models.CharField(max_length=255, blank=True, default="")
+    # "m", "f" or unknown; guessed from the pitch of their voice.
+    gender = models.CharField(max_length=1, blank=True, default="")
     profile_checked_at = models.DateTimeField(null=True, blank=True)
 
     class Meta(TimestampBase.Meta):
@@ -154,6 +156,16 @@ class Voice(UUIDBase, TimestampBase):
     # Text survived but the file id no longer works; re-sending the audio revives it.
     needs_file = models.BooleanField(default=False)
 
+    # What speech recognition heard, kept apart from the text the owner may edit.
+    stt_text = models.TextField(blank=True, default="")
+    stt_done = models.BooleanField(default=False)
+    # A synthetic reading of the text. It sits beside the original and is only
+    # used once the owner picks it.
+    ai_file_id = models.CharField(max_length=255, blank=True, default="")
+    ai_voice = models.CharField(max_length=2, blank=True, default="")
+    ai_text = models.TextField(blank=True, default="")
+    use_ai = models.BooleanField(default=False)
+
     usage_count = models.PositiveIntegerField(
         default=0,
     )
@@ -187,5 +199,49 @@ class Voice(UUIDBase, TimestampBase):
             ),
         ]
 
+    @property
+    def uses_ai(self) -> bool:
+        return bool(self.use_ai and self.ai_file_id)
+
+    @property
+    def sendable(self) -> bool:
+        return self.uses_ai or not self.needs_file
+
+    def chosen(self) -> tuple[str, str]:
+        """File id and media type of the version the owner picked."""
+        if self.uses_ai:
+            return self.ai_file_id, "voice"
+        return self.file_id, self.media_type
+
     def __str__(self):
         return f"{self.owner} - {self.description[:30]}"
+
+
+class Report(UUIDBase, TimestampBase):
+    """An owner telling us that recognition or synthesis got something wrong."""
+
+    STT = "stt"
+    TTS = "tts"
+    OPEN, RESOLVED, DECLINED = "open", "resolved", "declined"
+
+    owner = models.ForeignKey(BotUser, on_delete=models.CASCADE, related_name="reports")
+    voice = models.ForeignKey(Voice, null=True, blank=True, on_delete=models.SET_NULL, related_name="reports")
+    kind = models.CharField(max_length=3, choices=[(STT, "Speech to text"), (TTS, "Text to speech")])
+    comment = models.TextField(blank=True, default="")
+    # Snapshots: the voice may be edited or removed before anyone looks.
+    machine_text = models.TextField(blank=True, default="")
+    owner_text = models.TextField(blank=True, default="")
+    file_id = models.CharField(max_length=255, blank=True, default="")
+    media_type = models.CharField(max_length=5, blank=True, default="")
+    ai_file_id = models.CharField(max_length=255, blank=True, default="")
+    status = models.CharField(
+        max_length=8, default=OPEN,
+        choices=[(OPEN, "Open"), (RESOLVED, "Resolved"), (DECLINED, "Declined")],
+    )
+    reply = models.TextField(blank=True, default="")
+
+    class Meta(TimestampBase.Meta):
+        db_table = "voices_report"
+
+    def __str__(self):
+        return f"{self.kind} {self.status} {self.owner}"

@@ -12,8 +12,9 @@ from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import MenuButtonWebApp, WebAppInfo
 
-from bot.handlers import save_voice, inline, lang, editor
+from bot.handlers import save_voice, inline, lang, editor, speech
 from bot.middlewares.db_user import DbUserMiddleware
+from bot.utils import transcriber
 from bot.utils.webapp import WEBAPP_URL
 from bot.web import start_web
 
@@ -42,6 +43,8 @@ async def main():
     dp.update.middleware(DbUserMiddleware())
 
     # Routers
+    # First, so /say and report replies are not taken as a new description.
+    dp.include_router(speech.router)
     dp.include_router(save_voice.router)
     dp.include_router(inline.router)
     dp.include_router(lang.router)
@@ -57,10 +60,14 @@ async def main():
             # Cosmetic; a flaky Telegram call must not stop the bot from polling.
             logging.warning("Could not set the menu button", exc_info=True)
 
+    worker = await transcriber.start(bot)
+
     logging.info("Starting bot...")
     try:
         await dp.start_polling(bot, polling_timeout=POLLING_TIMEOUT)
     finally:
+        if worker:
+            worker.cancel()
         await web_runner.cleanup()
 
 if __name__ == "__main__":

@@ -110,3 +110,119 @@ msgstr "Saqlash uchun audio yuboring. Matn qo‘shish uchun o‘sha audioga javo
 
 msgid "⚠️ This voice is not yours."
 msgstr "⚠️ Bu audio sizniki emas."
+
+#, python-format
+msgid "📝 Without text: %(count)s. I will write it down; you can correct it later."
+msgstr "📝 Matnsizlari: %(count)s. Matnini o‘zim yozib qo‘yaman, keyin tuzatishingiz mumkin."
+
+#, python-format
+msgid "✅ Saved from %(name)s. I will write down its text; you can also send your own now."
+msgstr "✅ %(name)s ovozi saqlandi. Matnini o‘zim yozib qo‘yaman, xohlasangiz hozir o‘zingiz yuboring."
+
+msgid "Reply to your own audio, not to the AI voice."
+msgstr "Sun’iy ovozga emas, o‘z audiongizga javob yozing."
+
+msgid "The speech service is busy or off. Try again a bit later."
+msgstr "Ovoz xizmati band yoki o‘chiq. Birozdan keyin urinib ko‘ring."
+
+msgid "🚩 Report a mistake"
+msgstr "🚩 Xatoni xabar qilish"
+
+msgid "This audio has no text yet. Send: /say the text, as a reply to it."
+msgstr "Bu audioda hali matn yo‘q. Unga javob qilib yuboring: /say matn"
+
+msgid "Send /say and the text (up to 1000 characters), or reply to a message with /say."
+msgstr "/say va matnni yuboring (1000 belgigacha) yoki xabarga /say deb javob yozing."
+
+msgid "The AI voice will be used."
+msgstr "Sun’iy ovoz ishlatiladi."
+
+msgid "The original will be used."
+msgstr "Original ishlatiladi."
+
+msgid "Making it…"
+msgstr "Tayyorlanyapti…"
+
+msgid "Add text to this audio first."
+msgstr "Avval bu audioga matn qo‘shing."
+
+msgid "Send without a comment"
+msgstr "Izohsiz yuborish"
+
+msgid "Cancel"
+msgstr "Bekor qilish"
+
+msgid "🚩 What is wrong? Describe it in one message.\nThe audio and its text will be sent to our team."
+msgstr "🚩 Nima xato? Bitta xabarda yozing.\nAudio va uning matni jamoamizga yuboriladi."
+
+msgid "That is enough reports for today. Thank you."
+msgstr "Bugungi xabarlar chegarasi tugadi. Rahmat."
+
+msgid "✅ Report sent. Our team will look at it."
+msgstr "✅ Xabar yuborildi. Jamoamiz ko‘rib chiqadi."
+
+msgid "Saved"
+msgstr "Saqlandi"
+
+msgid "Could not deliver the answer."
+msgstr "Javobni yetkazib bo‘lmadi."
+
+msgid "Delivered to the owner."
+msgstr "Egasiga yetkazildi."
+
+msgid "👨 Male voice"
+msgstr "👨 Erkak ovozi"
+
+msgid "👩 Female voice"
+msgstr "👩 Ayol ovozi"
+
+msgid "Original"
+msgstr "Original"
+
+msgid "AI voice"
+msgstr "Sun’iy ovoz"
+
+msgid "🤖 AI voice. The original is untouched; choose which one to use."
+msgstr "🤖 Sun’iy ovoz. Original o‘zgarmadi; qaysi biri ishlatilishini tanlang."
+
+msgid "Speech to text"
+msgstr "Ovozdan matn"
+
+msgid "Text to speech"
+msgstr "Matndan ovoz"
+
+msgid "Comment"
+msgstr "Izoh"
+
+msgid "The machine produced"
+msgstr "Mashina natijasi"
+
+msgid "Owner's text"
+msgstr "Egasining matni"
+
+msgid "Reply to this message to answer the owner."
+msgstr "Egasiga javob berish uchun shu xabarga javob yozing."
+
+msgid "✅ Resolved"
+msgstr "✅ Hal qilindi"
+
+msgid "✖️ Declined"
+msgstr "✖️ Rad etildi"
+
+#, python-format
+msgid "💬 About your report, our team says:\n%(reply)s"
+msgstr "💬 Xabaringiz bo‘yicha jamoamiz javobi:\n%(reply)s"
+
+msgid "✅ Your report has been resolved. Thank you."
+msgstr "✅ Xabaringiz bo‘yicha masala hal qilindi. Rahmat."
+
+msgid "We looked into your report and will not change anything this time. Thank you."
+msgstr "Xabaringizni ko‘rib chiqdik, bu safar o‘zgartirish kiritmaymiz. Rahmat."
+
+#, python-format
+msgid "📝 I wrote down the text of %(count)s audios. Check them in your library."
+msgstr "📝 %(count)s ta audioning matnini yozdim. Kutubxonangizda tekshiring."
+
+#, python-format
+msgid "📝 I wrote this down:\n%(text)s\n\nIf it is wrong, reply to this audio with the right text."
+msgstr "📝 Mana nima eshitdim:\n%(text)s\n\nXato bo‘lsa, shu audioga javob qilib to‘g‘ri matnni yuboring."

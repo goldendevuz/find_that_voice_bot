@@ -9,12 +9,14 @@ from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
 from aiogram.utils.web_app import safe_parse_webapp_init_data
 from aiohttp import web
+from django.utils import translation
 
 from bot.middlewares.db_user import _load_or_create, invalidate_user
+from bot.utils import ai_voice, reports, speech
 from bot.utils.cache import invalidate_inline_cache
 from bot.utils.db import run_db
 from voices import library
-from voices.models import Speaker
+from voices.models import Report, Speaker
 
 STATIC = Path(__file__).resolve().parent.parent / "webapp"
 PAGE_SIZE = 40
@@ -84,6 +86,10 @@ def voice_json(voice) -> dict:
         "date": (voice.sent_at or voice.created).isoformat(), "media_type": voice.media_type,
         "is_public": voice.is_public, "is_archived": voice.is_archived,
         "needs_file": voice.needs_file, "uses": voice.usage_count,
+        "use_ai": voice.uses_ai,
+        "ai": {"voice": voice.ai_voice, "stale": voice.ai_text != voice.description.strip()}
+        if voice.ai_file_id else None,
+        "auto_text": bool(voice.stt_text),
         "speaker": speaker_json(voice.speaker),
     }
 
@@ -109,6 +115,7 @@ async def me(request):
     bot_user = await request.app[BOT].me()
     return web.json_response({
         "language": user.language, "counts": counts, "bot": bot_user.username,
+        "speech": speech.enabled(),
         "speakers": [{**speaker_json(s), "total": s.total} for s in speakers],
     })
 
@@ -158,12 +165,49 @@ async def _change(request, changes: dict):
 
 async def patch_voice(request):
     body = await _body(request)
-    types = {"description": str, "is_public": bool, "is_archived": bool, "speaker_name": str}
+    types = {"description": str, "is_public": bool, "is_archived": bool, "speaker_name": str, "use_ai": bool}
     if not body or any(k not in types or type(v) is not types[k] for k, v in body.items()):
         return error(400, "invalid")
     if len(body.get("description", "")) > library.MAX_DESCRIPTION:
         return error(400, "too_long")
+    if body.get("use_ai") and not (await _voice(request)).ai_file_id:
+        return error(400, "no_ai")
     return await _change(request, body)
+
+
+async def make_ai(request):
+    body = await _body(request)
+    code = body.get("voice", "")
+    if code not in ("", ai_voice.FEMALE, ai_voice.MALE):
+        return error(400, "invalid")
+    voice = await _voice(request)
+    user = request["user"]
+    try:
+        # The preview and its buttons go to the chat in the owner's language.
+        with translation.override(user.language):
+            voice = await ai_voice.create(request.app[BOT], user.telegram_id, voice, code)
+    except ai_voice.NoText:
+        return error(400, "no_text")
+    except speech.Unavailable:
+        return error(503, "speech_off")
+    except TelegramAPIError:
+        logging.warning("Could not deliver the AI voice to %s", user.telegram_id, exc_info=True)
+        return error(502, "send_failed")
+    await invalidate_inline_cache(user.telegram_id)
+    return web.json_response(voice_json(voice))
+
+
+async def report(request):
+    body = await _body(request)
+    kind, comment = body.get("kind"), body.get("comment", "")
+    if kind not in (Report.STT, Report.TTS) or type(comment) is not str or len(comment) > library.MAX_COMMENT:
+        return error(400, "invalid")
+    voice = await _voice(request)
+    try:
+        await reports.submit(request.app[BOT], request["user"].telegram_id, kind, comment, voice_id=voice.id)
+    except library.TooManyReports:
+        return error(429, "too_many")
+    return web.json_response({"ok": True})
 
 
 async def delete_voice(request):
@@ -192,9 +236,13 @@ async def _download(bot: Bot, file_id: str):
 
 async def audio(request):
     voice = await _voice(request)
-    if voice.needs_file:
+    which = request.query.get("variant", "")
+    if which == "ai" and not voice.ai_file_id:
+        return error(404, "not_found")
+    file_id = {"ai": voice.ai_file_id, "original": voice.file_id}.get(which) or voice.chosen()[0]
+    if voice.needs_file and file_id == voice.file_id:
         return error(409, "needs_file")
-    response, failure = await _download(request.app[BOT], voice.file_id)
+    response, failure = await _download(request.app[BOT], file_id)
     # ``is None``, never truthiness: this aiohttp treats an empty-state Response as false.
     return failure if response is None else response
 
@@ -216,12 +264,13 @@ async def photo(request):
 
 async def send_to_chat(request):
     voice = await _voice(request)
-    if voice.needs_file:
+    if not voice.sendable:
         return error(409, "needs_file")
     bot, user_id = request.app[BOT], request["user"].telegram_id
-    send = bot.send_voice if voice.media_type == "voice" else bot.send_audio
+    file_id, media_type = voice.chosen()
+    send = bot.send_voice if media_type == "voice" else bot.send_audio
     try:
-        await send(user_id, voice.file_id, caption=voice.description or None)
+        await send(user_id, file_id, caption=voice.description or None)
     except TelegramAPIError:
         logging.warning("Could not send audio to %s", user_id, exc_info=True)
         return error(502, "send_failed")
@@ -245,6 +294,8 @@ def make_app(bot: Bot) -> web.Application:
     app.router.add_post("/api/voices/{id}/restore", restore_voice)
     app.router.add_get("/api/voices/{id}/audio", audio)
     app.router.add_post("/api/voices/{id}/send", send_to_chat)
+    app.router.add_post("/api/voices/{id}/ai", make_ai)
+    app.router.add_post("/api/voices/{id}/report", report)
     app.router.add_get("/api/speakers/{id}/photo", photo)
     return app
 

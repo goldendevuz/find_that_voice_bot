@@ -79,13 +79,14 @@ def _build_result(voice: Voice, telegram_id: int):
                 ],
             ]
         )
-    if voice.media_type == "audio":
+    file_id, media_type = voice.chosen()
+    if media_type == "audio":
         return InlineQueryResultCachedAudio(
-            id=str(voice.id), audio_file_id=voice.file_id, reply_markup=keyboard
+            id=str(voice.id), audio_file_id=file_id, reply_markup=keyboard
         )
     return InlineQueryResultCachedVoice(
         id=str(voice.id),
-        voice_file_id=voice.file_id,
+        voice_file_id=file_id,
         title=_title(voice),
         reply_markup=keyboard,
     )

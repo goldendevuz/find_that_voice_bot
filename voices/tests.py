@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import io
 import json
+import os
 import time
 from datetime import datetime, timezone
 from types import SimpleNamespace as NS
@@ -11,13 +12,15 @@ from urllib.parse import urlencode
 
 from aiogram.types import InlineQueryResultCachedAudio, InlineQueryResultCachedVoice
 from aiohttp.test_utils import TestClient, TestServer
-from asgiref.sync import sync_to_async
+from asgiref.sync import async_to_sync, sync_to_async
 from django.test import TransactionTestCase, override_settings
 
 from bot import web
 from bot.handlers import inline, save_voice
+from bot.handlers import speech as speech_handlers
+from bot.utils import ai_voice, reports, speech
 from voices import library
-from voices.models import BotUser, Speaker, Voice
+from voices.models import BotUser, Report, Speaker, Voice
 
 TOKEN = "123456:TEST-token"
 LOCMEM = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
@@ -112,7 +115,6 @@ class LibraryTests(TransactionTestCase):
         with mock.patch.object(save_voice, "BATCH_QUIET_SECONDS", 0.05), \
              mock.patch.object(save_voice, "run_db", same_thread_db), \
              mock.patch.object(save_voice, "fetch_profile", mock.AsyncMock()):
-            from asgiref.sync import async_to_sync
             async_to_sync(run)()
         self.assertEqual((len(replies), Voice.objects.count()), (1, 3))
         self.assertIn("Vali (3)", replies[0])
@@ -157,3 +159,86 @@ class LibraryTests(TransactionTestCase):
                 me = await (await client.get("/api/me", headers=init_data(1))).json()
                 self.assertEqual(me["counts"]["all"], 1)
                 self.assertEqual((await client.get("/")).status, 200)
+
+
+@override_settings(CACHES=LOCMEM)
+class SpeechTests(TransactionTestCase):
+    def setUp(self):
+        self.me = BotUser.objects.create(telegram_id=1, first_name="Me")
+        BotUser.objects.create(telegram_id=2, first_name="Other")
+
+    def save(self, uid="u1", owner=1):
+        msg = message(person(owner), from_user(person(9, "Vali")), uid)
+        return library.save_incoming(owner, library.incoming_of(msg), library.origin_of(msg))[0]
+
+    def test_transcript_never_overwrites_the_owners_text(self):
+        empty, typed = self.save("a"), self.save("b")
+        library.update_voice(1, typed.id, {"description": "my words"})
+        self.assertEqual([v.id for v in library.untranscribed()], [empty.id])
+        self.assertTrue(library.apply_transcript(empty.id, "heard", "m"))
+        self.assertFalse(library.apply_transcript(typed.id, "heard", ""))
+        empty.refresh_from_db()
+        typed.refresh_from_db()
+        self.assertEqual((empty.description, empty.stt_text, empty.speaker.gender), ("heard", "heard", "m"))
+        self.assertEqual((typed.description, typed.stt_text), ("my words", "heard"))
+        self.assertFalse(library.untranscribed().exists())
+
+    def test_ai_voice_waits_for_the_owner(self):
+        voice = self.save()
+        library.update_voice(1, voice.id, {"description": "salom"})
+        library.set_speaker_gender(voice.speaker_id, "m")
+        self.assertFalse(library.update_voice(1, voice.id, {"use_ai": True}).uses_ai)  # nothing made yet
+        bot = mock.Mock()
+        bot.send_voice = mock.AsyncMock(return_value=NS(voice=NS(file_id="AI")))
+        synthesize = mock.AsyncMock(return_value=(b"OggS", 2))
+
+        def make():
+            owned = library.owned_voice(1, voice.id)
+            with mock.patch.object(ai_voice, "run_db", same_thread_db), \
+                 mock.patch.object(speech, "synthesize", synthesize):
+                return async_to_sync(ai_voice.create)(bot, 1, owned)
+
+        made = make()
+        synthesize.assert_awaited_with("salom", "m1")
+        self.assertEqual((made.ai_file_id, made.use_ai, made.chosen()), ("AI", False, ("file-u1", "voice")))
+        self.assertEqual(library.update_voice(1, voice.id, {"use_ai": True}).chosen(), ("AI", "voice"))
+        self.assertTrue(make().use_ai)  # a remake keeps the choice
+        self.assertFalse(library.update_voice(1, voice.id, {"use_ai": False}).uses_ai)
+        # A lost original stays findable only through an AI voice the owner picked.
+        Voice.objects.filter(id=voice.id).update(needs_file=True)
+        self.assertEqual(library.inline_search(1, "salom", 0, 10), [])
+        library.update_voice(1, voice.id, {"use_ai": True})
+        self.assertEqual([v.id for v in library.inline_search(1, "salom", 0, 10)], [voice.id])
+
+    async def test_reports_reach_admins_and_stay_private(self):
+        voice = await sync_to_async(self.save)()
+        bot = mock.Mock(token=TOKEN)
+        bot.send_message, bot.send_voice = mock.AsyncMock(), mock.AsyncMock()
+        url = f"/api/voices/{voice.id}"
+        with mock.patch.object(web, "run_db", same_thread_db), \
+             mock.patch.object(reports, "run_db", same_thread_db), \
+             mock.patch.object(library, "REPORTS_PER_DAY", 1), \
+             mock.patch.dict(os.environ, {"ADMINS": "77"}):
+            async with TestClient(TestServer(web.make_app(bot))) as client:
+                for path in ("/report", "/ai"):
+                    stranger = await client.post(url + path, json={"kind": "stt"}, headers=init_data(2))
+                    self.assertEqual(stranger.status, 404, path)
+                early = await client.patch(url, json={"use_ai": True}, headers=init_data(1))
+                self.assertEqual((early.status, (await early.json())["error"]), (400, "no_ai"))
+                body = {"kind": "stt", "comment": "<b>wrong</b>"}
+                self.assertEqual((await client.post(url + "/report", json=body, headers=init_data(1))).status, 200)
+                self.assertEqual((await client.post(url + "/report", json=body, headers=init_data(1))).status, 429)
+            self.assertEqual(bot.send_message.await_args.args[0], 77)
+            self.assertIn("&lt;b&gt;wrong", bot.send_message.await_args.args[1])
+            saved = await sync_to_async(Report.objects.get)()
+            self.assertEqual((saved.status, saved.file_id), (Report.OPEN, "file-u1"))
+            press = NS(data=f"rpt:{saved.id}:resolved", from_user=NS(id=1), answer=mock.AsyncMock(),
+                       bot=bot, message=None)
+            with mock.patch.object(speech_handlers, "run_db", same_thread_db):
+                await speech_handlers.report_decide(press)  # not an admin
+                await sync_to_async(saved.refresh_from_db)()
+                self.assertEqual(saved.status, Report.OPEN)
+                press.from_user = NS(id=77)
+                await speech_handlers.report_decide(press)
+            await sync_to_async(saved.refresh_from_db)()
+            self.assertEqual((saved.status, bot.send_message.await_args.args[0]), (Report.RESOLVED, 1))

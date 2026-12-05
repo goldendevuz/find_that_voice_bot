@@ -2,15 +2,20 @@
 
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
+from django.utils import timezone
 
-from voices.models import BotUser, Speaker, Voice
+from voices.models import BotUser, Report, Speaker, Voice
 
 MAX_DESCRIPTION = 1000
 MAX_NAME = 120
+MAX_COMMENT = 1000
+# Longer recordings would hold the shared machine for minutes.
+STT_MAX_SECONDS = 600
+REPORTS_PER_DAY = 20
 
 NEW, REVIVED, EXISTS = "new", "revived", "exists"
 
@@ -151,7 +156,8 @@ def match_text(text: str) -> Q:
 
 
 def inline_search(telegram_id: int, text: str, offset: int, limit: int) -> list[Voice]:
-    qs = Voice.objects.filter(is_active=True, is_archived=False, needs_file=False).filter(
+    usable = Q(needs_file=False) | (Q(use_ai=True) & ~Q(ai_file_id=""))
+    qs = Voice.objects.filter(usable, is_active=True, is_archived=False).filter(
         # owner_id is the telegram id itself, so this avoids joining BotUser.
         Q(is_public=True) | Q(owner_id=telegram_id)
     )
@@ -215,6 +221,8 @@ def update_voice(owner_id: int, voice_id, changes: dict) -> Voice | None:
         voice.description = changes["description"].strip()[:MAX_DESCRIPTION]
     if "is_public" in changes:
         voice.is_public = changes["is_public"]
+    if "use_ai" in changes:
+        voice.use_ai = changes["use_ai"] and bool(voice.ai_file_id)
     if "is_archived" in changes:
         voice.is_archived = changes["is_archived"]
         voice.is_active = not changes["is_archived"]
@@ -237,3 +245,95 @@ def update_voice(owner_id: int, voice_id, changes: dict) -> Voice | None:
 
 def user_language(owner_id: int, language: str) -> None:
     BotUser.objects.filter(telegram_id=owner_id).update(language=language)
+
+
+# ---------- speech ----------
+
+def untranscribed():
+    return Voice.objects.filter(
+        stt_done=False, description="", needs_file=False, is_active=True,
+        duration__lte=STT_MAX_SECONDS,
+    ).order_by("created")
+
+
+def apply_transcript(voice_id, text: str, gender: str) -> bool:
+    """Record what was heard. Fills the description only if the owner has not."""
+    text = text.strip()[:MAX_DESCRIPTION]
+    voice = Voice.objects.filter(id=voice_id).first()
+    if voice is None:
+        return False
+    Voice.objects.filter(id=voice_id).update(stt_done=True, stt_text=text, modified=timezone.now())
+    # Songs and other uploaded files say nothing about who forwarded them.
+    if gender and voice.speaker_id and voice.media_type == "voice":
+        set_speaker_gender(voice.speaker_id, gender)
+    return bool(text) and bool(Voice.objects.filter(id=voice_id, description="").update(description=text))
+
+
+def mark_transcribed(voice_id) -> None:
+    Voice.objects.filter(id=voice_id).update(stt_done=True)
+
+
+def set_speaker_gender(speaker_id, gender: str) -> None:
+    Speaker.objects.filter(id=speaker_id).update(gender=gender)
+
+
+def by_file(owner_id: int, file_unique_id: str) -> Voice | None:
+    return Voice.objects.select_related("speaker").filter(owner_id=owner_id, file_unique_id=file_unique_id).first()
+
+
+def self_gender(owner_id: int) -> tuple[str, str]:
+    """The owner's own gender if known, else a file id of their voice to judge by."""
+    mine = Speaker.objects.filter(owner_id=owner_id, key=f"u:{owner_id}").first()
+    if mine is None:
+        return "", ""
+    if mine.gender:
+        return mine.gender, ""
+    sample = mine.voices.filter(needs_file=False, media_type="voice").order_by("-created").first()
+    return "", sample.file_id if sample else ""
+
+
+def set_ai(owner_id: int, voice_id, file_id: str, voice_code: str, text: str) -> Voice | None:
+    voice = owned_voice(owner_id, voice_id)
+    if voice is None:
+        return None
+    voice.ai_file_id, voice.ai_voice, voice.ai_text = file_id, voice_code, text
+    voice.save(update_fields=["ai_file_id", "ai_voice", "ai_text", "modified"])
+    return voice
+
+
+# ---------- reports ----------
+
+class TooManyReports(Exception):
+    pass
+
+
+def create_report(owner_id: int, kind: str, comment: str, voice_id=None,
+                  machine_text: str = "", ai_file_id: str = "") -> Report | None:
+    """Snapshot what went wrong. With a voice id the details come from the owner's row."""
+    since = timezone.now() - timedelta(days=1)
+    if Report.objects.filter(owner_id=owner_id, created__gte=since).count() >= REPORTS_PER_DAY:
+        raise TooManyReports
+    fields = {"machine_text": machine_text, "ai_file_id": ai_file_id}
+    if voice_id is not None:
+        voice = owned_voice(owner_id, voice_id)
+        if voice is None:
+            return None
+        fields = {
+            "voice": voice, "owner_text": voice.description,
+            "machine_text": voice.stt_text if kind == Report.STT else voice.ai_text,
+            "file_id": "" if voice.needs_file else voice.file_id, "media_type": voice.media_type,
+            "ai_file_id": voice.ai_file_id if kind == Report.TTS else "",
+        }
+    return Report.objects.create(owner_id=owner_id, kind=kind, comment=comment.strip()[:MAX_COMMENT], **fields)
+
+
+def answer_report(report_id, status: str = "", reply: str = "") -> Report | None:
+    report = Report.objects.select_related("owner").filter(id=report_id).first()
+    if report is None:
+        return None
+    if status:
+        report.status = status
+    if reply:
+        report.reply = reply.strip()[:MAX_COMMENT]
+    report.save(update_fields=["status", "reply", "modified"])
+    return report

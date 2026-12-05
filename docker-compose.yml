@@ -13,6 +13,7 @@ x-app: &app
   environment:
     DATABASE_URL: postgres://postgres:postgres@db:5432/find_that_voice
     REDIS_URL: redis://redis:6379/0
+    SPEECH_URL: http://speech:8090
     DEBUG: "False"
 
 services:
@@ -87,6 +88,18 @@ services:
     ports:
       - "127.0.0.1:8003:8003"
     mem_limit: 128m
+
+  # Speech to text, text to speech and voice gender; see speech/. No published
+  # port: only the bot reaches it. Models are built into the image.
+  speech:
+    build: ./speech
+    image: find_that_voice_bot-speech
+    environment:
+      SPEECH_THREADS: "2"
+    mem_limit: 3g
+    cpus: 2
+    restart: unless-stopped
+    logging: *logging
 
   # HTTPS for the Mini App; enable with COMPOSE_PROFILES=tunnel
   cloudflared:

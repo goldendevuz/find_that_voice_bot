@@ -110,3 +110,119 @@ msgstr "Чтобы сохранить, отправьте аудио. Чтобы
 
 msgid "⚠️ This voice is not yours."
 msgstr "⚠️ Это не ваше аудио."
+
+#, python-format
+msgid "📝 Without text: %(count)s. I will write it down; you can correct it later."
+msgstr "📝 Без текста: %(count)s. Я запишу его, потом сможете исправить."
+
+#, python-format
+msgid "✅ Saved from %(name)s. I will write down its text; you can also send your own now."
+msgstr "✅ Сохранено от %(name)s. Я запишу текст, но можете прислать свой прямо сейчас."
+
+msgid "Reply to your own audio, not to the AI voice."
+msgstr "Ответьте на своё аудио, а не на ИИ-голос."
+
+msgid "The speech service is busy or off. Try again a bit later."
+msgstr "Сервис речи занят или выключен. Попробуйте чуть позже."
+
+msgid "🚩 Report a mistake"
+msgstr "🚩 Сообщить об ошибке"
+
+msgid "This audio has no text yet. Send: /say the text, as a reply to it."
+msgstr "У этого аудио пока нет текста. Ответьте на него: /say текст"
+
+msgid "Send /say and the text (up to 1000 characters), or reply to a message with /say."
+msgstr "Отправьте /say и текст (до 1000 символов) или ответьте на сообщение командой /say."
+
+msgid "The AI voice will be used."
+msgstr "Будет использоваться ИИ-голос."
+
+msgid "The original will be used."
+msgstr "Будет использоваться оригинал."
+
+msgid "Making it…"
+msgstr "Готовлю…"
+
+msgid "Add text to this audio first."
+msgstr "Сначала добавьте текст к этому аудио."
+
+msgid "Send without a comment"
+msgstr "Отправить без комментария"
+
+msgid "Cancel"
+msgstr "Отмена"
+
+msgid "🚩 What is wrong? Describe it in one message.\nThe audio and its text will be sent to our team."
+msgstr "🚩 Что не так? Опишите одним сообщением.\nАудио и его текст будут отправлены нашей команде."
+
+msgid "That is enough reports for today. Thank you."
+msgstr "На сегодня достаточно сообщений. Спасибо."
+
+msgid "✅ Report sent. Our team will look at it."
+msgstr "✅ Сообщение отправлено. Команда его рассмотрит."
+
+msgid "Saved"
+msgstr "Сохранено"
+
+msgid "Could not deliver the answer."
+msgstr "Не удалось доставить ответ."
+
+msgid "Delivered to the owner."
+msgstr "Доставлено владельцу."
+
+msgid "👨 Male voice"
+msgstr "👨 Мужской голос"
+
+msgid "👩 Female voice"
+msgstr "👩 Женский голос"
+
+msgid "Original"
+msgstr "Оригинал"
+
+msgid "AI voice"
+msgstr "ИИ-голос"
+
+msgid "🤖 AI voice. The original is untouched; choose which one to use."
+msgstr "🤖 ИИ-голос. Оригинал не изменён; выберите, что использовать."
+
+msgid "Speech to text"
+msgstr "Речь в текст"
+
+msgid "Text to speech"
+msgstr "Текст в речь"
+
+msgid "Comment"
+msgstr "Комментарий"
+
+msgid "The machine produced"
+msgstr "Результат машины"
+
+msgid "Owner's text"
+msgstr "Текст владельца"
+
+msgid "Reply to this message to answer the owner."
+msgstr "Чтобы ответить владельцу, ответьте на это сообщение."
+
+msgid "✅ Resolved"
+msgstr "✅ Решено"
+
+msgid "✖️ Declined"
+msgstr "✖️ Отклонено"
+
+#, python-format
+msgid "💬 About your report, our team says:\n%(reply)s"
+msgstr "💬 По вашему сообщению команда отвечает:\n%(reply)s"
+
+msgid "✅ Your report has been resolved. Thank you."
+msgstr "✅ Ваше сообщение обработано, проблема решена. Спасибо."
+
+msgid "We looked into your report and will not change anything this time. Thank you."
+msgstr "Мы рассмотрели ваше сообщение и на этот раз ничего менять не будем. Спасибо."
+
+#, python-format
+msgid "📝 I wrote down the text of %(count)s audios. Check them in your library."
+msgstr "📝 Я записал текст %(count)s аудио. Проверьте их в библиотеке."
+
+#, python-format
+msgid "📝 I wrote this down:\n%(text)s\n\nIf it is wrong, reply to this audio with the right text."
+msgstr "📝 Вот что я записал:\n%(text)s\n\nЕсли неверно, ответьте на это аудио правильным текстом."

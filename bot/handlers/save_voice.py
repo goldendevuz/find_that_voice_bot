@@ -10,6 +10,7 @@ from django.utils import translation
 from django.utils.translation import gettext
 
 from bot.handlers.editor import EditVoiceStates
+from bot.utils import speech, transcriber
 from bot.utils.cache import invalidate_inline_cache
 from bot.utils.db import run_db
 from bot.utils.profile import fetch_profile
@@ -80,10 +81,12 @@ def summary_text(results: list) -> str:
         lines.append(gettext("👤 From: %(names)s") % {"names": shown})
     untitled = sum(1 for voice, _, _ in results if voice is not None and not voice.description)
     if untitled:
-        lines.append(
-            gettext("✏️ Without text: %(count)s. Reply to any audio with text, or add it in the library.")
-            % {"count": untitled}
+        template = (
+            gettext("📝 Without text: %(count)s. I will write it down; you can correct it later.")
+            if speech.enabled()
+            else gettext("✏️ Without text: %(count)s. Reply to any audio with text, or add it in the library.")
         )
+        lines.append(template % {"count": untitled})
     return "\n".join(lines)
 
 
@@ -97,7 +100,12 @@ async def _flush(bot, user_id: int, language: str) -> None:
         if only and only[1] == library.NEW and not only[0].description:
             await state.set_state(SaveVoiceStates.waiting_for_description)
             await state.update_data(voice_id=str(only[0].id))
-            text = gettext("✅ Saved from %(name)s. Send its text now, or add it later.") % {"name": only[2]}
+            template = (
+                gettext("✅ Saved from %(name)s. I will write down its text; you can also send your own now.")
+                if speech.enabled()
+                else gettext("✅ Saved from %(name)s. Send its text now, or add it later.")
+            )
+            text = template % {"name": only[2]}
         else:
             await state.clear()
             text = summary_text(results)
@@ -105,6 +113,10 @@ async def _flush(bot, user_id: int, language: str) -> None:
             await message.reply(text, reply_markup=library_keyboard())
         except Exception:
             logging.exception("Could not send the save summary to %s", user_id)
+    for voice, _, _ in results:
+        if voice is not None and not voice.description and not voice.stt_done \
+                and voice.duration <= library.STT_MAX_SECONDS:
+            transcriber.enqueue(voice.id, user_id)
     for speaker_id in {voice.speaker_id for voice, _, _ in results if voice is not None}:
         await fetch_profile(bot, speaker_id)
 
@@ -112,13 +124,24 @@ async def _flush(bot, user_id: int, language: str) -> None:
 @router.message(F.reply_to_message.voice | F.reply_to_message.audio, F.text, ~F.text.startswith("/"))
 async def describe_by_reply(message: types.Message, state: FSMContext, db_user: BotUser):
     target = message.reply_to_message
-    voice = await run_db(
-        library.set_description_by_file,
-        db_user.telegram_id,
-        library.incoming_of(target),
-        library.origin_of(target),
-        message.text,
-    )
+    if target.from_user and message.bot and target.from_user.id == message.bot.id:
+        # Our own message: it is not a recording by this user, so only look it up.
+        media = target.voice or target.audio
+        voice = await run_db(library.by_file, db_user.telegram_id, media.file_unique_id)
+        if voice is None:
+            await message.reply(gettext("Reply to your own audio, not to the AI voice."))
+            return
+        voice = await run_db(
+            library.update_voice, db_user.telegram_id, voice.id, {"description": message.text}
+        )
+    else:
+        voice = await run_db(
+            library.set_description_by_file,
+            db_user.telegram_id,
+            library.incoming_of(target),
+            library.origin_of(target),
+            message.text,
+        )
     await state.clear()
     await invalidate_inline_cache(db_user.telegram_id)
     await message.reply(gettext("✅ Description updated."))
